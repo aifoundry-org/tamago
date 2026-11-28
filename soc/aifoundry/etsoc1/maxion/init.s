@@ -61,6 +61,9 @@ park:
 	SLL	$3, T0, T1
 	MOV	$·parkCount(SB), T3
 	ADD	T1, T3, T3
+	SLL	$6, T0, T5
+	MOV	$·parkTask(SB), T6
+	ADD	T5, T6, T6		// T6 = &parkTask[hart]
 wait:
 	WORD	$0x10500073	// wfi
 	MOVW	(T2), T4
@@ -69,4 +72,19 @@ wait:
 	MOV	(T3), T4
 	ADD	$1, T4, T4
 	MOV	T4, (T3)
+	// run a posted task (see smp.go): A0, A1 in, A0 out, it may
+	// clobber A0-A7 only
+	FENCE
+	MOV	0(T6), T5
+	BEQ	T5, ZERO, wait
+	MOV	8(T6), A0
+	MOV	16(T6), A1
+	JALR	RA, 0(T5)
+	MOV	A0, 24(T6)
+	MOV	ZERO, 0(T6)
+	FENCE
+	MOV	32(T6), T5
+	ADD	$1, T5, T5
+	MOV	T5, 32(T6)		// done sequence
+	FENCE
 	JMP	wait
