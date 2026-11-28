@@ -27,6 +27,10 @@ const (
 	// leaves 0xf0..0xff to the next stage for progress markers.
 	MBOX_BASE      = 0x3000_0000
 	MBOX_NEXT_MARK = MBOX_BASE + 0xf0
+
+	// End of the bottom 128 MiB of card DRAM (low, cached alias) owned by
+	// firmware (see mem.go), the Maxion RAM starts here.
+	FirmwareEnd = 0x80_0800_0000
 )
 
 var (
