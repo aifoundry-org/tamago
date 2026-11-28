@@ -24,6 +24,12 @@ func Init() {
 	initTrap()
 	initIdle()
 
+	// a nil dereference must fault, not hang (verified on silicon:
+	// load/store access fault with mtval = offset, warm reset unlocks)
+	if err := GuardNull(); err != nil {
+		print("maxion: nil guard: ", err.Error(), "\n")
+	}
+
 	riscv64.IPI = CLINT.IPI
 	riscv64.ClearIPI = CLINT.ClearIPI
 
