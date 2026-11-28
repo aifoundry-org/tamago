@@ -48,6 +48,10 @@ park:
 	// clear) lets wfi wake on msip without taking the interrupt
 	MOV	$0x8, T1
 	CSRRW	T1, MIE, ZERO
+	// this hart interrupt stack (mscratch), in case a trap ever chains to
+	// tamago/riscv64 (clobbers T0, T1, writes no memory)
+	CALL	github·com∕usbarmory∕tamago∕riscv64·setIRQStack(SB)
+	CSRRS	ZERO, MHARTID, T0
 	MOV	$·fwTrap(SB), T1
 	CSRRW	T1, MTVEC, ZERO
 	MOV	$272, T1		// fwFrameSlots * 8
@@ -72,13 +76,14 @@ wait:
 	MOV	(T3), T4
 	ADD	$1, T4, T4
 	MOV	T4, (T3)
-	// run a posted task (see smp.go): A0, A1 in, A0 out, it may
-	// clobber A0-A7 only
+	// run a posted task (see smp.go): A0-A2 in, A0 out, it may
+	// clobber A0-A7 only (or never return, see smpStart)
 	FENCE
 	MOV	0(T6), T5
 	BEQ	T5, ZERO, wait
 	MOV	8(T6), A0
 	MOV	16(T6), A1
+	MOV	40(T6), A2
 	JALR	RA, 0(T5)
 	MOV	A0, 24(T6)
 	MOV	ZERO, 0(T6)

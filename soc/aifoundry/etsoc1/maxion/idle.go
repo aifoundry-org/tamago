@@ -12,6 +12,7 @@ import (
 	"math"
 	"runtime/goos"
 	"sync/atomic"
+	"unsafe"
 )
 
 const (
@@ -23,12 +24,22 @@ const (
 )
 
 // defined in idle.s
-func idle_until(mtimecmp uint64, deadline uint64)
+func idle_until(mtimecmp uint64, deadline uint64, flags uint64)
+func wake_hart(mtimecmp uint64, flags uint64)
+
+// per-hart idle handshake with Wake (one cache line each)
+type idleFlags struct {
+	idling  uint32
+	wakeReq uint32
+	_       [56]byte
+}
+
+var idleFlag [fwHarts]idleFlags
 func disarm(mtimecmp uint64)
 
 var (
-	idleWakes uint64
-	idleNs    uint64
+	idleWakes [fwHarts]uint64
+	idleNs    [fwHarts]uint64
 )
 
 // Idle is the Maxion CPU idle governor: until the next runtime timer
@@ -55,18 +66,25 @@ func Idle(pollUntil int64) {
 	hart := RV64.ID()
 	deadline := CLINT.Mtime() + mulDiv(uint64(d), CLINT.RTCCLK, 1e9) + 1
 
-	idle_until(CLINT_BASE+MTIMECMP+8*hart, deadline)
-
-	if hart == 0 {
-		atomic.AddUint64(&idleWakes, 1)
-		atomic.AddUint64(&idleNs, uint64(nanotime()-now))
+	if hart >= fwHarts {
+		return
 	}
+
+	idle_until(CLINT_BASE+MTIMECMP+8*hart, deadline, uint64(uintptr(unsafe.Pointer(&idleFlag[hart]))))
+
+	atomic.AddUint64(&idleWakes[hart], 1)
+	atomic.AddUint64(&idleNs[hart], uint64(nanotime()-now))
 }
 
 // IdleStats returns the number of idle waits and the total time spent in
 // them on hart 0.
 func IdleStats() (wakes uint64, ns uint64) {
-	return atomic.LoadUint64(&idleWakes), atomic.LoadUint64(&idleNs)
+	return HartIdleStats(0)
+}
+
+// HartIdleStats returns a hart idle governor wake ups and time spent idle.
+func HartIdleStats(hart int) (wakes uint64, ns uint64) {
+	return atomic.LoadUint64(&idleWakes[hart]), atomic.LoadUint64(&idleNs[hart])
 }
 
 func mulDiv(x, m, d uint64) uint64 {
