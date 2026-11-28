@@ -24,6 +24,12 @@ import (
 //go:linkname ramStart runtime/goos.RamStart
 var ramStart uint64 = 0x8000_0000
 
+// 8 GiB (-m 8G): large enough to exercise a multi-GiB heap, small enough to
+// be backed by the host in a full fill test.
+//
+//go:linkname ramSize runtime/goos.RamSize
+var ramSize uint64 = 0x2_0000_0000
+
 type ns16550 struct{ base uint32 }
 
 func (hw *ns16550) Tx(c byte) {
