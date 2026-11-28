@@ -14,7 +14,6 @@ package reg
 
 import (
 	"runtime"
-	"sync/atomic"
 	"time"
 	"unsafe"
 )
@@ -31,7 +30,7 @@ func Set(addr uint32, pos int) {
 	r := Read(addr)
 	r |= (1 << pos)
 
-	atomic.StoreUint32(reg, r)
+	store32(reg, r)
 }
 
 func SetTo(addr uint32, pos int, val bool) {
@@ -48,7 +47,7 @@ func Clear(addr uint32, pos int) {
 	r := Read(addr)
 	r &= ^(1 << pos)
 
-	atomic.StoreUint32(reg, r)
+	store32(reg, r)
 }
 
 func GetN(addr uint32, pos int, mask int) uint32 {
@@ -63,7 +62,7 @@ func SetN(addr uint32, pos int, mask int, val uint32) {
 	r := Read(addr)
 	r = (r & (^(uint32(mask) << pos))) | ((val & uint32(mask)) << pos)
 
-	atomic.StoreUint32(reg, r)
+	store32(reg, r)
 }
 
 func ClearN(addr uint32, pos int, mask int) {
@@ -72,7 +71,7 @@ func ClearN(addr uint32, pos int, mask int) {
 	r := Read(addr)
 	r &= ^(uint32(mask) << pos)
 
-	atomic.StoreUint32(reg, r)
+	store32(reg, r)
 }
 
 // defined in reg_*.s
@@ -80,7 +79,7 @@ func Move(dst uint32, src uint32)
 
 func Read(addr uint32) uint32 {
 	reg := (*uint32)(unsafe.Pointer(uintptr(addr)))
-	return atomic.LoadUint32(reg)
+	return load32(reg)
 }
 
 // defined in reg_*.s to avoid register read
@@ -94,7 +93,7 @@ func WriteBack(addr uint32) {
 	reg := (*uint32)(unsafe.Pointer(uintptr(addr)))
 
 	r := Read(addr)
-	atomic.StoreUint32(reg, r)
+	store32(reg, r)
 }
 
 func Or(addr uint32, val uint32) {
@@ -103,7 +102,7 @@ func Or(addr uint32, val uint32) {
 	r := Read(addr)
 	r |= val
 
-	atomic.StoreUint32(reg, r)
+	store32(reg, r)
 }
 
 func Wait(addr uint32, pos int, mask int, val uint32) {
