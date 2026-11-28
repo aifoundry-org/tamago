@@ -22,8 +22,9 @@ package maxion
 
 const (
 	fwHarts = 4
-	// frame slots: 0 emulation count, 1..31 x1..x31
-	fwFrameSlots = 32
+	// frame slots: 0 rdtime count, 1..31 x1..x31, 32 emulation guard,
+	// 33 misaligned access count
+	fwFrameSlots = 34
 )
 
 var (
@@ -45,6 +46,12 @@ func ReadTime() uint64
 // layer on hart 0.
 func Emulated() uint64 {
 	return fwFrame[0][0]
+}
+
+// Misaligned returns the number of misaligned loads and stores emulated by
+// the firmware trap layer on hart 0.
+func Misaligned() uint64 {
+	return fwFrame[0][33]
 }
 
 // TrapLayer returns the current machine trap vector, the firmware trap
