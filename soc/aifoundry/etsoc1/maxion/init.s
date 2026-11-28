@@ -41,6 +41,32 @@ clear:
 done:
 	JMP	github·com∕usbarmory∕tamago∕riscv64·Init(SB)
 park:
-	CSRRW	ZERO, MIE, ZERO
+	// secondary harts: firmware trap layer with their own frame, then
+	// wait for msip, clear it and count the wake (parkCount[hart], read
+	// coherently by hart 0); no memory is written before a wake, while
+	// hart 0 may still be clearing BSS; mie.MSIE (with mstatus.MIE
+	// clear) lets wfi wake on msip without taking the interrupt
+	MOV	$0x8, T1
+	CSRRW	T1, MIE, ZERO
+	MOV	$·fwTrap(SB), T1
+	CSRRW	T1, MTVEC, ZERO
+	MOV	$272, T1		// fwFrameSlots * 8
+	MUL	T0, T1, T1
+	MOV	$·fwFrame(SB), T2
+	ADD	T1, T2, T2
+	CSRRW	T2, MSCRATCH, ZERO
+	SLL	$2, T0, T1
+	MOV	$0x02000000, T2		// CLINT msip[hart]
+	ADD	T1, T2, T2
+	SLL	$3, T0, T1
+	MOV	$·parkCount(SB), T3
+	ADD	T1, T3, T3
+wait:
 	WORD	$0x10500073	// wfi
-	JMP	park
+	MOVW	(T2), T4
+	BEQ	T4, ZERO, wait
+	MOVW	ZERO, (T2)
+	MOV	(T3), T4
+	ADD	$1, T4, T4
+	MOV	T4, (T3)
+	JMP	wait
