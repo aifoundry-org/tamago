@@ -30,7 +30,7 @@ TEXT ·fwVector(SB),NOSPLIT,$0-8
 	MOVW	T2, (off+4)(T1)
 
 TEXT ·fwTrap(SB),NOSPLIT|NOFRAME,$0
-	CSRRW	T0, MSCRATCH, T0	// T0 = frame, mscratch = x5
+	CSRRW	T0, SSCRATCH, T0	// T0 = frame, sscratch = x5
 	MOV	X1, 8(T0)
 	MOV	X2, 16(T0)
 	MOV	X3, 24(T0)
@@ -61,9 +61,9 @@ TEXT ·fwTrap(SB),NOSPLIT|NOFRAME,$0
 	MOV	X29, 232(T0)
 	MOV	X30, 240(T0)
 	MOV	X31, 248(T0)
-	CSRRS	ZERO, MSCRATCH, T1
+	CSRRS	ZERO, SSCRATCH, T1
 	MOV	T1, 40(T0)
-	CSRRW	T0, MSCRATCH, ZERO	// mscratch = frame again
+	CSRRW	T0, SSCRATCH, ZERO	// sscratch = frame again
 
 	CSRRS	ZERO, MCAUSE, T1
 	MOV	$4, T2
@@ -349,5 +349,11 @@ TEXT ·ReadTime(SB),NOSPLIT,$0-8
 // func read_mtvec() uint64
 TEXT ·read_mtvec(SB),NOSPLIT,$0-8
 	CSRRS	ZERO, MTVEC, T0
+	MOV	T0, ret+0(FP)
+	RET
+
+// func read_sscratch() uint64
+TEXT ·read_sscratch(SB),NOSPLIT,$0-8
+	CSRRS	ZERO, SSCRATCH, T0
 	MOV	T0, ret+0(FP)
 	RET
