@@ -32,6 +32,7 @@ func irq_enable()
 func irq_disable()
 func meie_enable()
 func wfi()
+func setIRQStack()
 
 // EnableInterrupts unmasks IRQ interrupts.
 func (cpu *CPU) EnableInterrupts() {
