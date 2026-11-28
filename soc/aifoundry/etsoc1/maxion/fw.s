@@ -135,6 +135,18 @@ other:
 	MOV	·fwChain(SB), T1
 	BEQ	T1, ZERO, record
 
+	// record exceptions (not interrupts) for the SP, keep the marker
+	CSRRS	ZERO, MCAUSE, T3
+	BLT	T3, ZERO, chain
+	MOV	$MBOX, T1
+	ST64(T3, 0xf8)
+	CSRRS	ZERO, MEPC, T3
+	ST64(T3, 0x100)
+	CSRRS	ZERO, MTVAL, T3
+	ST64(T3, 0x108)
+	MOV	8(T0), T3		// ra (low 32 bits)
+	MOVW	T3, 0xf4(T1)
+chain:
 	// hand over to tamago/riscv64 with the trapped register state
 	MOV	8(T0), X1
 	MOV	16(T0), X2

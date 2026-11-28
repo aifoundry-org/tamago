@@ -35,4 +35,5 @@ type console interface {
 func Init() {
 	maxion.Init()
 	initConsole()
+	maxion.Mark(0x7a6d0003) // console attached
 }

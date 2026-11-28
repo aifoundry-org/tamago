@@ -15,5 +15,5 @@ import (
 
 //go:linkname printk runtime/goos.Printk
 func printk(c byte) {
-	Console.Tx(c)
+	consoleTx(c)
 }

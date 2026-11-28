@@ -56,3 +56,7 @@ func initConsole() {
 
 // Console is the serial console used by printk and applications.
 var Console console = &ns16550{base: 0x1000_0000}
+
+func consoleTx(c byte) {
+	Console.Tx(c)
+}
