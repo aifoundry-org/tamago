@@ -21,6 +21,7 @@ var ramStackOffset uint64 = 0x100
 // runtime setup (e.g. runtime/goos.Hwinit1).
 func Init() {
 	RV64.Init()
+	initTrap()
 
 	riscv64.IPI = CLINT.IPI
 	riscv64.ClearIPI = CLINT.ClearIPI

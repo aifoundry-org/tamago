@@ -20,6 +20,12 @@ TEXT cpuinit(SB),NOSPLIT|NOFRAME,$0
 	CSRRS	ZERO, MHARTID, T0
 	BNE	T0, ZERO, park
 
+	// firmware trap layer first (the stub vector must not see Go traps)
+	MOV	$·fwTrap(SB), T1
+	CSRRW	T1, MTVEC, ZERO
+	MOV	$·fwFrame(SB), T1	// hart 0 frame (in BSS: zeroing it is harmless)
+	CSRRW	T1, MSCRATCH, ZERO
+
 	// progress marker: entered (32-bit store, mailbox SRAM)
 	MOV	$0x300000f0, T1
 	MOV	$0x7a6d0001, T2
