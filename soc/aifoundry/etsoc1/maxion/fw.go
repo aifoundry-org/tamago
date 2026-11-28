@@ -10,13 +10,16 @@ package maxion
 
 import (
 	"sync/atomic"
+	"unsafe"
 )
 
 // Machine-mode firmware trap layer, standing in for the OpenSBI services the
 // Maxion would otherwise rely on.
 //
 // fwTrap is the machine trap vector from the first cpuinit instruction on.
-// It saves the integer registers in the per-hart fwFrame (mscratch), emulates
+// It saves the integer registers in the per-hart fwFrame, whose address is
+// kept in sscratch (tamago/riscv64 M-mode handlers use mscratch as a stash
+// for T0 and leave it clobbered, while nothing runs in S-mode), emulates
 // what the core lacks (rdtime: the time CSR is not implemented) and returns
 // with mret.  Any other trap either goes to the tamago/riscv64 trap handler
 // (once fwChain is set by Init) or, before that, is recorded in the stub
@@ -49,6 +52,7 @@ func fwTrap()
 func fwVector() uint64
 func set_mtvec(addr uint64)
 func read_mtvec() uint64
+func read_sscratch() uint64
 
 // ReadTime executes rdtime, which the firmware trap layer emulates on cores
 // lacking the time CSR.
@@ -77,4 +81,16 @@ func TrapLayer() (mtvec uint64, fw uint64, chain uint64) {
 func initTrap() {
 	fwChain = RV64.GetExceptionHandlerAddress()
 	set_mtvec(fwVector())
+}
+
+// TrapStats returns the current sscratch, the hart frame addresses and the
+// per-hart rdtime and misaligned emulation counts (bring-up diagnostics).
+func TrapStats() (mscratch uint64, frames [fwHarts]uint64, rdtime [fwHarts]uint64, misaligned [fwHarts]uint64) {
+	mscratch = read_sscratch()
+	for h := range fwFrame {
+		frames[h] = uint64(uintptr(unsafe.Pointer(&fwFrame[h])))
+		rdtime[h] = atomic.LoadUint64(&fwFrame[h][0])
+		misaligned[h] = atomic.LoadUint64(&fwFrame[h][33])
+	}
+	return
 }

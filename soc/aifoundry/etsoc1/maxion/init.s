@@ -24,7 +24,7 @@ TEXT cpuinit(SB),NOSPLIT|NOFRAME,$0
 	MOV	$·fwTrap(SB), T1
 	CSRRW	T1, MTVEC, ZERO
 	MOV	$·fwFrame(SB), T1	// hart 0 frame (in BSS: zeroing it is harmless)
-	CSRRW	T1, MSCRATCH, ZERO
+	CSRRW	T1, SSCRATCH, ZERO
 
 	// progress marker: entered (32-bit store, mailbox SRAM)
 	MOV	$0x300000f0, T1
@@ -54,7 +54,7 @@ park:
 	MUL	T0, T1, T1
 	MOV	$·fwFrame(SB), T2
 	ADD	T1, T2, T2
-	CSRRW	T2, MSCRATCH, ZERO
+	CSRRW	T2, SSCRATCH, ZERO
 	SLL	$2, T0, T1
 	MOV	$0x02000000, T2		// CLINT msip[hart]
 	ADD	T1, T2, T2
