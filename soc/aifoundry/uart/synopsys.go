@@ -39,6 +39,10 @@ const (
 	LCR_STOP = 2
 	LCR_DLS  = 0
 
+	LSR      = 0x14
+	LSR_THRE = 5
+	LSR_DR   = 0
+
 	USR      = 0x7c
 	USR_RFNE = 3
 	USR_TFNF = 1
@@ -57,21 +61,22 @@ type Synopsys struct {
 	// control registers
 	fifo   uint32
 	status uint32
-	// honour USR flow status (real silicon, see Attach)
+	// honour LSR flow status (real silicon, see Attach)
 	flow bool
 }
 
 // Attach configures the controller instance for use of a UART already
 // initialized by a previous boot stage (e.g. the ET-SoC-1 SP, which
 // programs a fractional divisor), without reset or baud rate changes.
-// Transmission and reception honour the USR FIFO status flags.
+// Transmission and reception honour the LSR status flags, as the SP boot
+// stub and the 9front Maxion port do on silicon.
 func (hw *Synopsys) Attach() {
 	if hw.Base == 0 {
 		panic("invalid UART controller instance")
 	}
 
 	hw.fifo = hw.Base + RBR_THR_DLL
-	hw.status = hw.Base + USR
+	hw.status = hw.Base + LSR
 	hw.flow = true
 }
 
@@ -119,7 +124,7 @@ func (hw *Synopsys) Tx(c byte) {
 	}
 
 	if hw.flow {
-		for !reg.Get(hw.status, USR_TFNF) {
+		for !reg.Get(hw.status, LSR_THRE) {
 		}
 	}
 
@@ -129,7 +134,7 @@ func (hw *Synopsys) Tx(c byte) {
 // Rx receives a single character from the serial port.
 func (hw *Synopsys) Rx() (c byte, valid bool) {
 	if hw.flow {
-		if !reg.Get(hw.status, USR_RFNE) {
+		if !reg.Get(hw.status, LSR_DR) {
 			return
 		}
 
