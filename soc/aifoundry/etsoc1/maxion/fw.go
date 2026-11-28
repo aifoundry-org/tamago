@@ -1,0 +1,61 @@
+// AI Foundry ET-SoC-1 Maxion support for tamago/riscv64 (bring-up spike)
+// https://github.com/usbarmory/tamago
+//
+// Copyright (c) The TamaGo Authors. All Rights Reserved.
+//
+// Use of this source code is governed by the license
+// that can be found in the LICENSE file.
+
+package maxion
+
+// Machine-mode firmware trap layer, standing in for the OpenSBI services the
+// Maxion would otherwise rely on.
+//
+// fwTrap is the machine trap vector from the first cpuinit instruction on.
+// It saves the integer registers in the per-hart fwFrame (mscratch), emulates
+// what the core lacks (rdtime: the time CSR is not implemented) and returns
+// with mret.  Any other trap either goes to the tamago/riscv64 trap handler
+// (once fwChain is set by Init) or, before that, is recorded in the stub
+// mailbox "next" fields (marker 0x7a6d00ee) and parks the hart: the SP boot
+// stub vector must never see a trap from Go code, as it mistakes a non-zero
+// s11 (the Go g register) for its own self-test context.
+
+const (
+	fwHarts = 4
+	// frame slots: 0 emulation count, 1..31 x1..x31
+	fwFrameSlots = 32
+)
+
+var (
+	fwFrame [fwHarts][fwFrameSlots]uint64
+	fwChain uint64
+)
+
+// defined in fw.s
+func fwTrap()
+func fwVector() uint64
+func set_mtvec(addr uint64)
+func read_mtvec() uint64
+
+// ReadTime executes rdtime, which the firmware trap layer emulates on cores
+// lacking the time CSR.
+func ReadTime() uint64
+
+// Emulated returns the number of instructions emulated by the firmware trap
+// layer on hart 0.
+func Emulated() uint64 {
+	return fwFrame[0][0]
+}
+
+// TrapLayer returns the current machine trap vector, the firmware trap
+// layer vector and the address it chains to.
+func TrapLayer() (mtvec uint64, fw uint64, chain uint64) {
+	return read_mtvec(), fwVector(), fwChain
+}
+
+// initTrap installs the firmware trap layer in front of the tamago/riscv64
+// machine trap handler (which riscv64.CPU.Init() has just installed).
+func initTrap() {
+	fwChain = RV64.GetExceptionHandlerAddress()
+	set_mtvec(fwVector())
+}
