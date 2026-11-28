@@ -8,6 +8,10 @@
 
 package maxion
 
+import (
+	"sync/atomic"
+)
+
 // Machine-mode firmware trap layer, standing in for the OpenSBI services the
 // Maxion would otherwise rely on.
 //
@@ -30,7 +34,15 @@ const (
 var (
 	fwFrame [fwHarts][fwFrameSlots]uint64
 	fwChain uint64
+
+	// msip wakes of each parked secondary hart
+	parkCount [fwHarts]uint64
 )
+
+// Parked returns the number of msip wakes seen by a parked secondary hart.
+func Parked(hart int) uint64 {
+	return atomic.LoadUint64(&parkCount[hart])
+}
 
 // defined in fw.s
 func fwTrap()
