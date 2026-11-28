@@ -65,8 +65,12 @@ TEXT ·fwTrap(SB),NOSPLIT|NOFRAME,$0
 	MOV	T1, 40(T0)
 	CSRRW	T0, MSCRATCH, ZERO	// mscratch = frame again
 
-	// illegal instruction?
 	CSRRS	ZERO, MCAUSE, T1
+	MOV	$4, T2
+	BEQ	T1, T2, misaligned
+	MOV	$6, T2
+	BEQ	T1, T2, misaligned
+	// illegal instruction?
 	MOV	$2, T2
 	BNE	T1, T2, other
 
@@ -97,7 +101,7 @@ emulated:
 	MOV	T3, 0(T0)
 	ADD	$4, T1, T1
 	CSRRW	T1, MEPC, ZERO
-
+resume:
 	MOV	8(T0), X1
 	MOV	16(T0), X2
 	MOV	24(T0), X3
@@ -130,6 +134,143 @@ emulated:
 	MOV	248(T0), X31
 	MOV	40(T0), T0
 	WORD	$0x30200073	// mret
+
+misaligned:
+	// integer loads/stores (RV64I and RVC), address from mtval; a fault
+	// while emulating (guard set) is recorded and parks the hart
+	MOV	256(T0), T2
+	BNE	T2, ZERO, record
+	MOV	$1, T2
+	MOV	T2, 256(T0)
+
+	CSRRS	ZERO, MEPC, T1
+	MOVHU	0(T1), T2
+	MOV	$0, A3			// A3: 1 = store
+	MOV	$0, A2			// A2: 1 = sign extend
+	AND	$3, T2, T3
+	MOV	$3, T4
+	BNE	T3, T4, rvc
+
+	MOVHU	2(T1), T3
+	SLL	$16, T3, T3
+	OR	T3, T2, T2
+	MOV	$4, A0			// A0: instruction length
+	SRL	$12, T2, T3
+	AND	$7, T3, T3		// funct3
+	AND	$3, T3, T4
+	MOV	$1, A1
+	SLL	T4, A1, A1		// A1: width
+	AND	$0x7f, T2, T4		// opcode
+	MOV	$0x03, T5
+	BEQ	T4, T5, load32
+	MOV	$0x23, T5
+	BNE	T4, T5, unhandled
+	// store: funct3 0..3, rs2
+	MOV	$4, T5
+	BGEU	T3, T5, unhandled
+	MOV	$1, A3
+	SRL	$20, T2, A4
+	AND	$31, A4, A4
+	JMP	access
+load32:
+	MOV	$7, T5
+	BEQ	T3, T5, unhandled
+	MOV	$4, T5
+	BGEU	T3, T5, l32u
+	MOV	$1, A2
+l32u:
+	SRL	$7, T2, A4
+	AND	$31, A4, A4
+	JMP	access
+
+rvc:
+	MOV	$2, A0
+	SRL	$13, T2, T3
+	AND	$7, T3, T3		// funct3
+	MOV	$4, A1
+	AND	$1, T3, T4		// funct3 odd: 64-bit
+	BEQ	T4, ZERO, rvcw
+	MOV	$8, A1
+rvcw:
+	AND	$3, T3, T4
+	MOV	$2, T5
+	BLTU	T4, T5, unhandled	// only funct3 2, 3, 6, 7
+	SRL	$2, T3, T4
+	BEQ	T4, ZERO, rvcl
+	MOV	$1, A3			// funct3 6, 7: store
+	JMP	rvcq
+rvcl:
+	MOV	$4, T5
+	BNE	A1, T5, rvcq
+	MOV	$1, A2			// c.lw/c.lwsp sign extend
+rvcq:
+	AND	$3, T2, T4		// quadrant
+	BNE	T4, ZERO, rvcq2
+	// quadrant 0: rd'/rs2' in bits 4:2
+	SRL	$2, T2, A4
+	AND	$7, A4, A4
+	ADD	$8, A4, A4
+	JMP	access
+rvcq2:
+	MOV	$2, T5
+	BNE	T4, T5, unhandled
+	BEQ	A3, ZERO, rvcsp
+	SRL	$2, T2, A4		// c.swsp/c.sdsp rs2
+	AND	$31, A4, A4
+	JMP	access
+rvcsp:
+	SRL	$7, T2, A4		// c.lwsp/c.ldsp rd
+	AND	$31, A4, A4
+	BEQ	A4, ZERO, unhandled	// reserved
+
+access:
+	CSRRS	ZERO, MTVAL, A5
+	BNE	A3, ZERO, store
+	// load bytes, most significant first
+	MOV	$0, T3
+	ADD	A1, A5, T4
+lbyte:
+	ADD	$-1, T4, T4
+	MOVBU	(T4), T5
+	SLL	$8, T3, T3
+	OR	T5, T3, T3
+	BNE	T4, A5, lbyte
+	BEQ	A2, ZERO, lput
+	MOV	$8, T4
+	SUB	A1, T4, T4
+	SLL	$3, T4, T4		// 64 - 8 * width
+	SLL	T4, T3, T3
+	SRA	T4, T3, T3
+lput:
+	BEQ	A4, ZERO, done
+	SLL	$3, A4, T4
+	ADD	T0, T4, T4
+	MOV	T3, (T4)
+	JMP	done
+store:
+	MOV	$0, T3
+	BEQ	A4, ZERO, sbytes
+	SLL	$3, A4, T4
+	ADD	T0, T4, T4
+	MOV	(T4), T3
+sbytes:
+	ADD	A1, A5, T4
+sbyte:
+	MOVB	T3, (A5)
+	SRL	$8, T3, T3
+	ADD	$1, A5, A5
+	BNE	A5, T4, sbyte
+done:
+	MOV	264(T0), T3
+	ADD	$1, T3, T3
+	MOV	T3, 264(T0)
+	MOV	ZERO, 256(T0)
+	CSRRS	ZERO, MEPC, T1
+	ADD	A0, T1, T1
+	CSRRW	T1, MEPC, ZERO
+	JMP	resume
+unhandled:
+	MOV	ZERO, 256(T0)
 
 other:
 	MOV	·fwChain(SB), T1
