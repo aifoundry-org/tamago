@@ -56,6 +56,7 @@ func (cpu *CPU) Init() {
 	goos.Exit = exit
 	goos.Idle = cpu.DefaultIdleGovernor
 
+	setIRQStack()
 	set_mtvec(vector(trapHandler))
 
 	if cpu.Counter == nil {

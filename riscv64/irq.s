@@ -9,8 +9,33 @@
 #include "go_asm.h"
 #include "textflag.h"
 
+// per-hart interrupt stacks, harts beyond IRQ_HARTS-1 share the last one
 #define IRQ_STACK_SIZE 512
-GLOBL	·irqStack(SB),NOPTR,$IRQ_STACK_SIZE
+#define IRQ_HARTS 8
+GLOBL	·irqStack(SB),NOPTR,$(IRQ_STACK_SIZE*IRQ_HARTS)
+
+// func setIRQStack()
+//
+// Sets mscratch to the top of the calling hart interrupt stack, minus 16
+// bytes of trapHandler scratch, which is the convention used by
+// handleInterrupt (mscratch is otherwise preserved by the trap handlers). It must run once on each hart before interrupts are
+// enabled; it clobbers T0 and T1 only so that it can be called from
+// assembly secondary hart start-up code.
+TEXT ·setIRQStack(SB),NOSPLIT|NOFRAME,$0
+	CSRRS	ZERO, MHARTID, T0
+	MOV	$(IRQ_HARTS-1), T1
+	BGEU	T1, T0, ok
+	MOV	T1, T0
+ok:
+	ADD	$1, T0
+	MOV	$IRQ_STACK_SIZE, T1
+	MUL	T1, T0, T0
+	MOV	$·irqStack(SB), T1
+	ADD	T1, T0, T0
+	AND	$~15, T0
+	SUB	$16, T0
+	CSRRW	T0, MSCRATCH, ZERO
+	RET
 
 // func irq_enable()
 TEXT ·irq_enable(SB),NOSPLIT|NOFRAME,$0
@@ -51,17 +76,9 @@ TEXT ·wfi(SB),NOSPLIT|NOFRAME,$0
 	RET
 
 TEXT ·handleInterrupt(SB),NOSPLIT|NOFRAME,$0
-	// get interrupt stack
-	CSRRW	T0, MSCRATCH, T0
-	MOV	$·irqStack+IRQ_STACK_SIZE(SB), T0
-	AND	$~15, T0
-
-	// save interrupted stack
-	MOV	SP, -8(T0)
-
-	// switch stack
-	MOV	T0, SP
-	CSRRW	T0, MSCRATCH, T0
+	// switch to this hart interrupt stack (mscratch, see setIRQStack),
+	// mscratch temporarily holds the interrupted stack
+	CSRRW	SP, MSCRATCH, SP
 
 	// save caller registers
 	SUB	$(34*8), SP
@@ -95,6 +112,12 @@ TEXT ·handleInterrupt(SB),NOSPLIT|NOFRAME,$0
 	MOV	X29, 29*8(SP)
 	MOV	X30, 30*8(SP)
 	MOV	X31, 31*8(SP)
+
+	// save interrupted stack, restore mscratch to the stack top
+	CSRRS	ZERO, MSCRATCH, T0
+	MOV	T0, 33*8(SP)
+	ADD	$(34*8), SP, T0
+	CSRRW	T0, MSCRATCH, ZERO
 
 	MOV	$(const_IRQ_SIGNAL), T0
 	MOV	T0, 8(SP)

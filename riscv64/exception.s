@@ -44,17 +44,19 @@ TEXT ·read_scause(SB),NOSPLIT,$0-8
 	MOV	T0, ret+0(FP)
 	RET
 
+// trapHandler dispatches interrupts and exceptions, it preserves mscratch
+// (the hart interrupt stack, see setIRQStack) and uses the 16 bytes it
+// reserves above that stack to stash T0.
 TEXT ·trapHandler(SB),NOSPLIT|NOFRAME,$0
-	// save T0
-	CSRRW	T0, MSCRATCH, T0
-
+	CSRRW	SP, MSCRATCH, SP	// SP = scratch, mscratch = interrupted SP
+	MOV	T0, 0(SP)
 	CSRRS	ZERO, MCAUSE, T0
 	BLT	ZERO, T0, fault
 
-	// restore T0
-	CSRRW	T0, MSCRATCH, T0
+	MOV	0(SP), T0
+	CSRRW	SP, MSCRATCH, SP
 	JMP	·handleInterrupt(SB)
 fault:
-	// restore T0
-	CSRRW	T0, MSCRATCH, T0
+	MOV	0(SP), T0
+	CSRRW	SP, MSCRATCH, SP
 	JMP	·systemException(SB)
