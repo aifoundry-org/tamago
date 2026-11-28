@@ -22,6 +22,7 @@ var ramStackOffset uint64 = 0x100
 func Init() {
 	RV64.Init()
 	initTrap()
+	initIdle()
 
 	riscv64.IPI = CLINT.IPI
 	riscv64.ClearIPI = CLINT.ClearIPI

@@ -14,7 +14,7 @@
 package maxion
 
 import (
-	"runtime"
+	"time"
 	_ "unsafe"
 
 	"github.com/usbarmory/tamago/internal/reg"
@@ -51,7 +51,7 @@ func (hw *ns16550) Read(buf []byte) (n int, _ error) {
 		n++
 	}
 	if n == 0 {
-		runtime.Gosched()
+		time.Sleep(time.Millisecond)
 	}
 	return
 }
