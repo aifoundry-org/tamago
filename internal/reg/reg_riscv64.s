@@ -6,6 +6,8 @@
 // that can be found in the LICENSE file.
 
 // func Move(dst uint32, src uint32)
+#include "textflag.h"
+
 TEXT ·Move(SB),$0-8
 	MOVWU	dst+0(FP), T0
 	MOVWU	src+4(FP), T1
@@ -53,4 +55,38 @@ TEXT ·Write64(SB),$0-16
 
 	MOV	T1, (T0)
 
+	RET
+
+// MMIO accessors (see mmio_riscv64.go)
+
+TEXT ·load32(SB),NOSPLIT,$0-12
+	MOV	p+0(FP), T0
+	FENCE
+	MOVWU	(T0), T1
+	FENCE
+	MOVW	T1, ret+8(FP)
+	RET
+
+TEXT ·store32(SB),NOSPLIT,$0-12
+	MOV	p+0(FP), T0
+	MOVWU	v+8(FP), T1
+	FENCE
+	MOVW	T1, (T0)
+	FENCE
+	RET
+
+TEXT ·load64(SB),NOSPLIT,$0-16
+	MOV	p+0(FP), T0
+	FENCE
+	MOV	(T0), T1
+	FENCE
+	MOV	T1, ret+8(FP)
+	RET
+
+TEXT ·store64(SB),NOSPLIT,$0-16
+	MOV	p+0(FP), T0
+	MOV	v+8(FP), T1
+	FENCE
+	MOV	T1, (T0)
+	FENCE
 	RET

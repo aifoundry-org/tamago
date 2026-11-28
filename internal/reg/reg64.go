@@ -10,7 +10,6 @@
 package reg
 
 import (
-	"sync/atomic"
 	"unsafe"
 )
 
@@ -26,7 +25,7 @@ func Set64(addr uint64, pos int) {
 	r := Read64(addr)
 	r |= (1 << pos)
 
-	atomic.StoreUint64(reg, r)
+	store64(reg, r)
 }
 
 func SetTo64(addr uint64, pos int, val bool) {
@@ -43,7 +42,7 @@ func Clear64(addr uint64, pos int) {
 	r := Read64(addr)
 	r &= ^(1 << pos)
 
-	atomic.StoreUint64(reg, r)
+	store64(reg, r)
 }
 
 func GetN64(addr uint64, pos int, mask int) uint64 {
@@ -58,17 +57,17 @@ func SetN64(addr uint64, pos int, mask int, val uint64) {
 	r := Read64(addr)
 	r = (r & (^(uint64(mask) << pos))) | ((val & uint64(mask)) << pos)
 
-	atomic.StoreUint64(reg, r)
+	store64(reg, r)
 }
 
 func Read64(addr uint64) uint64 {
 	reg := (*uint64)(unsafe.Pointer(uintptr(addr)))
-	return atomic.LoadUint64(reg)
+	return load64(reg)
 }
 
 func Read64As32(addr uint64) uint32 {
 	reg := (*uint32)(unsafe.Pointer(uintptr(addr)))
-	return atomic.LoadUint32(reg)
+	return load32(reg)
 }
 
 // defined in reg_*.s to avoid register read
