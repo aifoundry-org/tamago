@@ -11,10 +11,11 @@
 // ET-Minion harts, in the style of [minion.TaskWorkload].
 //
 // The takeover follows the firmware's own compute minion reset: all threads
-// are disabled, the four neighborhoods are disabled, minion_boot is pointed
-// at a small executive in this program's text (minion.s), mprot secure mode
-// is cleared, the neighborhoods are re-enabled and the selected threads
-// are enabled. The executive's code is fetched from DRAM written by the
+// are disabled and the four neighborhoods are disabled and re-enabled,
+// which resets the minions and the neighborhood ESRs (they do not answer
+// while disabled). Then minion_boot is pointed at a small executive in this
+// program's text (minion.s), mprot is restored without secure mode, and the
+// selected threads are enabled. The executive's code is fetched from DRAM written by the
 // host loader, which the minions see. Commands and results go through the
 // shire scratchpad: the Maxion accesses it uncached, the minions with
 // global atomics, so neither side depends on DRAM coherence (Maxion
@@ -254,8 +255,10 @@ func Takeover(id int, mask uint64, ipi bool) (s *Shire, err error) {
 
 	sv := &s.saved
 
-	// stop all threads, disable neighborhoods
-	if err = s.stop(); err != nil {
+	// stop all threads and reset the neighborhoods (a disable/enable
+	// cycle resets the minions and the neighborhood ESRs, so these are
+	// programmed afterwards, as the service processor does)
+	if err = s.reset(); err != nil {
 		return
 	}
 
@@ -267,10 +270,6 @@ func Takeover(id int, mask uint64, ipi bool) (s *Shire, err error) {
 		if err = wr(s.neigh(n, mprot), sv.mprot[n]&^mprotSecure); err != nil {
 			return
 		}
-	}
-
-	if err = wr(s.other(shireConfig), sv.config|neighEnMask); err != nil {
-		return
 	}
 
 	var t0, t1 uint64
@@ -347,24 +346,30 @@ func (s *Shire) save() (err error) {
 	return
 }
 
-func (s *Shire) stop() error {
-	if err := wr(s.other(thread0Disable), 0xffffffff); err != nil {
-		return err
+// reset disables all threads and cycles the neighborhood enables.
+func (s *Shire) reset() (err error) {
+	if err = wr(s.other(thread0Disable), 0xffffffff); err != nil {
+		return
 	}
 
-	if err := wr(s.other(thread1Disable), 0xffffffff); err != nil {
-		return err
+	if err = wr(s.other(thread1Disable), 0xffffffff); err != nil {
+		return
 	}
 
-	return wr(s.other(shireConfig), s.saved.config&^neighEnMask)
+	// neighborhood ESRs do not answer while disabled
+	if err = wr(s.other(shireConfig), s.saved.config&^neighEnMask); err != nil {
+		return
+	}
+
+	return wr(s.other(shireConfig), s.saved.config|neighEnMask)
 }
 
 // Release stops the executive and restarts the firmware on the shire
-// (MachineMinion from minion_boot, as a firmware compute minion reset does).
-// The firmware's master minion is not told; kernels launched on the shire
-// before a card reset are not guaranteed to work.
+// (MachineMinion from its reset vector, as a firmware compute minion reset
+// does). The firmware's master minion is not told; kernels launched on the
+// shire before a card reset are not guaranteed to work.
 func (s *Shire) Release() (err error) {
-	if err = s.stop(); err != nil {
+	if err = s.reset(); err != nil {
 		return
 	}
 
@@ -376,10 +381,6 @@ func (s *Shire) Release() (err error) {
 		if err = wr(s.neigh(n, mprot), s.saved.mprot[n]); err != nil {
 			return
 		}
-	}
-
-	if err = wr(s.other(shireConfig), s.saved.config); err != nil {
-		return
 	}
 
 	if err = wr(s.other(thread0Disable), s.saved.t0); err != nil {
