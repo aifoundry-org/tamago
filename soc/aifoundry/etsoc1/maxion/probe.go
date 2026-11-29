@@ -45,6 +45,9 @@ type BEUSnapshot struct {
 	Value   uint64
 	Cause   uint64
 	Accrued uint64
+	// MCE counts every error, unlike the sticky accrued bits which hide
+	// repeated errors of the same kind
+	MCE uint64
 }
 
 // Access represents the outcome of a [Careful] access.
@@ -64,8 +67,8 @@ func (a *Access) Err() error {
 	case a.Cause != 0:
 		return fmt.Errorf("%#x: %w (mcause %d)", a.Addr, ErrAccessFault, a.Cause)
 	case a.Before != a.After:
-		return fmt.Errorf("%#x: %w (beu%d value %#x cause %d accrued %#x)",
-			a.Addr, ErrBusError, a.Hart, a.After.Value, a.After.Cause, a.After.Accrued)
+		return fmt.Errorf("%#x: %w (beu%d value %#x cause %d accrued %#x mce %d)",
+			a.Addr, ErrBusError, a.Hart, a.After.Value, a.After.Cause, a.After.Accrued, a.After.MCE-a.Before.MCE)
 	}
 
 	return nil
@@ -78,7 +81,7 @@ var carefulCount atomic.Uint64
 var BEUBase uint64 = BEU_BASE
 
 // defined in probe.s
-func careful(addr uint64, val uint64, write uint64, out *[9]uint64, beu uint64)
+func careful(addr uint64, val uint64, write uint64, out *[11]uint64, beu uint64)
 func probeLD()
 func probeSD()
 
@@ -93,7 +96,7 @@ func probeSD()
 // to an address hole may hang the bus, therefore callers must restrict
 // addresses to known registers and memories (see package etsoc1/esr).
 func Careful(addr uint64, write bool, val uint64) (a Access) {
-	var out [9]uint64
+	var out [11]uint64
 	var w uint64
 
 	if write {
@@ -108,8 +111,8 @@ func Careful(addr uint64, write bool, val uint64) (a Access) {
 	a.Value = out[0]
 	a.Cause = out[1]
 	a.Hart = int(out[2])
-	a.Before = BEUSnapshot{out[3], out[4], out[5]}
-	a.After = BEUSnapshot{out[6], out[7], out[8]}
+	a.Before = BEUSnapshot{out[3], out[4], out[5], out[6]}
+	a.After = BEUSnapshot{out[7], out[8], out[9], out[10]}
 
 	if write {
 		a.Value = val

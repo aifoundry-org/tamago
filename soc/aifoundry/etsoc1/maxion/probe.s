@@ -24,14 +24,14 @@ TEXT ·probeSD(SB),NOSPLIT|NOFRAME,$0
 	WORD	$0x0072b023
 	RET
 
-// func careful(addr uint64, val uint64, write uint64, out *[9]uint64, beu uint64)
+// func careful(addr uint64, val uint64, write uint64, out *[11]uint64, beu uint64)
 //
 // With interrupts masked on the calling hart: snapshot the hart bus error
 // unit (current value, cause, accrued), perform one uncached 64-bit access,
 // snapshot again.
 //
-// out: 0 value read, 1 trap cause (0 none), 2 mhartid, 3-5 BEU before,
-// 6-8 BEU after.
+// out: 0 value read, 1 trap cause (0 none), 2 mhartid, 3-6 BEU before
+// (current value, cause, accrued, mce counter 1), 7-10 BEU after.
 TEXT ·careful(SB),NOSPLIT,$8-40
 	MOV	addr+0(FP), A0
 	MOV	val+8(FP), A1
@@ -55,6 +55,8 @@ TEXT ·careful(SB),NOSPLIT,$8-40
 	MOV	T0, 32(A3)
 	MOV	16(A5), T0
 	MOV	T0, 40(A3)
+	MOV	72(A5), T0
+	MOV	T0, 48(A3)
 	FENCE
 access:
 	MOV	A0, T0
@@ -72,11 +74,13 @@ done:
 
 	BEQ	A5, ZERO, restore
 	MOV	0(A5), T0
-	MOV	T0, 48(A3)
-	MOV	8(A5), T0
 	MOV	T0, 56(A3)
-	MOV	16(A5), T0
+	MOV	8(A5), T0
 	MOV	T0, 64(A3)
+	MOV	16(A5), T0
+	MOV	T0, 72(A3)
+	MOV	72(A5), T0
+	MOV	T0, 80(A3)
 	FENCE
 restore:
 	AND	$(1<<3), A4, A4
