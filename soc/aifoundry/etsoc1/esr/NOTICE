@@ -1,0 +1,20 @@
+regs_gen.go is generated from the register headers in etsoc-hal/include/hwinc
+of the AI Foundry et-platform repository:
+
+  https://github.com/aifoundry-org/et-platform
+
+which is distributed under the Apache License, Version 2.0 and carries the
+following NOTICE:
+
+  ET Platform Software
+  Copyright 2025 Ainekko, Co.
+
+  Esperanto SDK
+  Copyright (C) 2017-2025, Esperanto Technologies Inc.
+
+A copy of the Apache License, Version 2.0 is available at:
+
+  https://www.apache.org/licenses/LICENSE-2.0
+
+The remaining files in this directory are governed by the TamaGo license, see
+the LICENSE file at the root of this repository.
