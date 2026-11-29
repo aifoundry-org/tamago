@@ -1,0 +1,6 @@
+/diff
+*.o
+/libgocore.a
+/libgocore.h
+/ref.bin
+/got.bin
