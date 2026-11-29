@@ -30,8 +30,8 @@ import (
 const (
 	fwHarts = 4
 	// frame slots: 0 rdtime count, 1..31 x1..x31, 32 emulation guard,
-	// 33 misaligned access count
-	fwFrameSlots = 34
+	// 33 misaligned access count, 34 contained probe faults
+	fwFrameSlots = 35
 )
 
 var (

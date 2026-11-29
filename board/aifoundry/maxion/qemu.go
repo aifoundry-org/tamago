@@ -30,6 +30,11 @@ var ramStart uint64 = 0x8000_0000
 //go:linkname ramSize runtime/goos.RamSize
 var ramSize uint64 = 0x2_0000_0000
 
+func init() {
+	// QEMU virt has no ET-Maxion bus error units
+	maxion.BEUBase = 0
+}
+
 type ns16550 struct{ base uint32 }
 
 func (hw *ns16550) Tx(c byte) {

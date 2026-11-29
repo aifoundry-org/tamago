@@ -273,6 +273,29 @@ unhandled:
 	MOV	ZERO, 256(T0)
 
 other:
+	// load/store access fault on a probe instruction (probe.s): return
+	// the cause in the trapped T1 and skip the access
+	CSRRS	ZERO, MCAUSE, T1
+	MOV	$5, T2
+	BEQ	T1, T2, probe
+	MOV	$7, T2
+	BNE	T1, T2, chained
+probe:
+	CSRRS	ZERO, MEPC, T2
+	MOV	$·probeLD(SB), T3
+	BEQ	T2, T3, probed
+	MOV	$·probeSD(SB), T3
+	BNE	T2, T3, chained
+probed:
+	MOV	T1, 48(T0)		// trapped T1 (x6) = mcause
+	MOV	ZERO, 56(T0)		// trapped T2 (x7) = 0
+	ADD	$4, T2, T2
+	CSRRW	T2, MEPC, ZERO
+	MOV	272(T0), T3
+	ADD	$1, T3, T3
+	MOV	T3, 272(T0)
+	JMP	resume
+chained:
 	MOV	·fwChain(SB), T1
 	BEQ	T1, ZERO, record
 

@@ -54,7 +54,7 @@ park:
 	CSRRS	ZERO, MHARTID, T0
 	MOV	$·fwTrap(SB), T1
 	CSRRW	T1, MTVEC, ZERO
-	MOV	$272, T1		// fwFrameSlots * 8
+	MOV	$280, T1		// fwFrameSlots * 8
 	MUL	T0, T1, T1
 	MOV	$·fwFrame(SB), T2
 	ADD	T1, T2, T2
