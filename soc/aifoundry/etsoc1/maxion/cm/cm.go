@@ -162,14 +162,35 @@ var (
 	ErrTimeout = errors.New("timeout")
 )
 
-func rd(a uint64) (uint64, error) { return maxion.CarefulRead(a) }
+// Retries absorb the asynchronous Maxion bus errors caused by unrelated
+// mailbox traffic, which a careful access window can catch (LOG.md 11).
+const retries = 4
 
-func wr(a, v uint64) error {
-	if err := maxion.CarefulWrite(a, v); err != nil {
-		return err
+func rd(a uint64) (v uint64, err error) {
+	for i := 0; i < retries; i++ {
+		if v, err = maxion.CarefulRead(a); !errors.Is(err, maxion.ErrBusError) {
+			return
+		}
 	}
-	_, err := maxion.CarefulRead(a)
-	return err
+
+	return
+}
+
+func wr(a, v uint64) (err error) {
+	for i := 0; i < retries; i++ {
+		if err = maxion.CarefulWrite(a, v); errors.Is(err, maxion.ErrBusError) {
+			continue
+		}
+
+		if err != nil {
+			return
+		}
+
+		_, err = rd(a)
+		return
+	}
+
+	return
 }
 
 func (s *Shire) other(off uint64) uint64 { return esr.Other(esr.M, s.ID, off) }
@@ -201,34 +222,16 @@ func Takeover(id int, mask uint64, ipi bool) (s *Shire, err error) {
 		return nil, errors.New("executive sled misaligned")
 	}
 
-	sv := &s.saved
-
-	if sv.config, err = rd(s.other(shireConfig)); err != nil {
-		return
-	}
-
-	if sv.t0, err = rd(s.other(thread0Disable)); err != nil {
-		return
-	}
-
-	if sv.t1, err = rd(s.other(thread1Disable)); err != nil {
-		return
-	}
-
-	for n := 0; n < 4; n++ {
-		if sv.boot[n], err = rd(s.neigh(n, minionBoot)); err != nil {
-			return
-		}
-
-		if sv.mprot[n], err = rd(s.neigh(n, mprot)); err != nil {
-			return
-		}
+	if err = s.save(); err != nil {
+		return nil, err
 	}
 
 	// scratchpad region: zero control, slots and fake g
 	if err = wr(s.base, 0); err != nil {
 		return nil, fmt.Errorf("scratchpad: %v", err)
 	}
+
+	// from here on the shire is modified: return s so it can be released
 
 	for off := uint64(0); off < stkBase; off += 8 {
 		reg.Write64(s.base+off, 0)
@@ -248,6 +251,8 @@ func Takeover(id int, mask uint64, ipi bool) (s *Shire, err error) {
 	if v := reg.Read64(s.base + ctlMagic); v != Magic {
 		return nil, fmt.Errorf("scratchpad readback %#x", v)
 	}
+
+	sv := &s.saved
 
 	// stop all threads, disable neighborhoods
 	if err = s.stop(); err != nil {
@@ -304,6 +309,42 @@ func Takeover(id int, mask uint64, ipi bool) (s *Shire, err error) {
 
 		time.Sleep(time.Millisecond)
 	}
+}
+
+func (s *Shire) save() (err error) {
+	sv := &s.saved
+
+	if sv.config, err = rd(s.other(shireConfig)); err != nil {
+		return
+	}
+
+	if sv.config>>9&0xf != 0xf {
+		return fmt.Errorf("shire %d neighborhoods not all enabled (shire_config %#x)", s.ID, sv.config)
+	}
+
+	if sv.t0, err = rd(s.other(thread0Disable)); err != nil {
+		return
+	}
+
+	if sv.t1, err = rd(s.other(thread1Disable)); err != nil {
+		return
+	}
+
+	for n := 0; n < 4; n++ {
+		if sv.boot[n], err = rd(s.neigh(n, minionBoot)); err != nil {
+			return
+		}
+
+		if sv.boot[n] != FirmwareBootAddr {
+			return fmt.Errorf("shire %d neigh %d minion_boot %#x, not firmware", s.ID, n, sv.boot[n])
+		}
+
+		if sv.mprot[n], err = rd(s.neigh(n, mprot)); err != nil {
+			return
+		}
+	}
+
+	return
 }
 
 func (s *Shire) stop() error {
