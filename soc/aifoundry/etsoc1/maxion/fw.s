@@ -6,6 +6,7 @@
 // Use of this source code is governed by the license
 // that can be found in the LICENSE file.
 
+#include "go_asm.h"
 #include "textflag.h"
 
 #define MBOX	0x30000000
@@ -362,6 +363,26 @@ park:
 	CSRRW	ZERO, MIE, ZERO
 	WORD	$0x10500073	// wfi
 	JMP	park
+
+// func RestoreTrap()
+//
+// The scratch registers are written before mtvec, so that the trap layer is
+// never entered with stale ones.
+TEXT ·RestoreTrap(SB),NOSPLIT|NOFRAME,$0
+	MOV	RA, T2
+	// mscratch = hart interrupt stack (clobbers T0, T1 only)
+	CALL	github·com∕usbarmory∕tamago∕riscv64·setIRQStack(SB)
+	MOV	T2, RA
+	// sscratch = &fwFrame[mhartid]
+	CSRRS	ZERO, MHARTID, T0
+	MOV	$(const_fwFrameSlots*8), T1
+	MUL	T0, T1, T1
+	MOV	$·fwFrame(SB), T0
+	ADD	T1, T0, T0
+	CSRRW	T0, SSCRATCH, ZERO
+	MOV	$·fwTrap(SB), T0
+	CSRRW	T0, MTVEC, ZERO
+	RET
 
 // func ReadTime() uint64
 TEXT ·ReadTime(SB),NOSPLIT,$0-8

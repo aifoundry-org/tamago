@@ -54,6 +54,21 @@ func set_mtvec(addr uint64)
 func read_mtvec() uint64
 func read_sscratch() uint64
 
+// RestoreTrap reinstalls the firmware trap layer on the calling hart: it sets
+// mscratch to the hart tamago/riscv64 interrupt stack, sscratch to the hart
+// trap frame and then mtvec to fwTrap, which chains to the tamago/riscv64
+// trap handler recorded by Init.
+//
+// It is meant for machine mode code that reuses these registers, such as a
+// monitor running supervisor mode guests (e.g. GoTEE, which points mtvec to
+// the tamago/riscv64 default exception handler and leaves guest values in
+// mscratch and sscratch after each guest switch), so that the trap layer is
+// back in place before code which relies on it (e.g. rdtime or misaligned
+// accesses) runs again.
+//
+// It must not be called from an interrupt handler.
+func RestoreTrap()
+
 // ReadTime executes rdtime, which the firmware trap layer emulates on cores
 // lacking the time CSR.
 func ReadTime() uint64
@@ -80,7 +95,7 @@ func TrapLayer() (mtvec uint64, fw uint64, chain uint64) {
 // machine trap handler (which riscv64.CPU.Init() has just installed).
 func initTrap() {
 	fwChain = RV64.GetExceptionHandlerAddress()
-	set_mtvec(fwVector())
+	RestoreTrap()
 }
 
 // TrapStats returns the current sscratch, the hart frame addresses and the
